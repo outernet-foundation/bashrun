@@ -45,17 +45,11 @@ def _resolve_args(command: str) -> list[str]:
 
 
 def _merge_env(env: dict[str, str] | None) -> dict[str, str] | None:
-    # env overlays the inherited process environment rather than replacing it, and is built into a
-    # fresh dict so the child sees the extra vars without mutating this process's os.environ.
     return {**os.environ, **env} if env else None
 
 
 def _encode_stdin(stdin_text: str | None) -> bytes | None:
-    # Not text=True: that wraps stdin in a TextIOWrapper with newline=None, which rewrites every
-    # \n to os.linesep on write. On Windows the child then reads \r\n, and anything parsing
-    # line-oriented input sees a trailing \r on every record -- `git update-index --index-info`
-    # rejects all of them as invalid paths, for instance. Writing bytes sends exactly what the
-    # caller composed, on every platform.
+    # Send the exact bytes, because text=True rewrites newlines to os.linesep and Windows children read \r\n
     return stdin_text.encode() if stdin_text is not None else None
 
 
