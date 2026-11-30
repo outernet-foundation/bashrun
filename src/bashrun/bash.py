@@ -28,27 +28,28 @@ def _check_no_shell_operator(command: str) -> None:
 
 def _resolve_args(command: str) -> list[str]:
     args = shlex.split(command, posix=(os.name != "nt"))
-    if os.name == "nt" and args:
-        resolved = shutil.which(args[0])
-        if resolved is None:
-            msg = f"Executable not found on PATH: {args[0]!r}"
-            raise FileNotFoundError(msg)
-        args[0] = resolved
+    if os.name != "nt" or not args:
+        return args
+    command_token = args[0]
+    directory, _ = os.path.split(command_token)
+    resolved = shutil.which(command_token)
+
+    # Accept the exact file the caller spelled when which() misses and the token carries a
+    # directory, because which() with X_OK matches PATHEXT extensions only
+    if resolved is None and directory and Path(command_token).is_file():
+        resolved = command_token
+    if resolved is None:
+        raise FileNotFoundError(f"Executable not found: {command_token!r}")
+    args[0] = resolved
     return args
 
 
 def _merge_env(env: dict[str, str] | None) -> dict[str, str] | None:
-    # env overlays the inherited process environment rather than replacing it, and is built into a
-    # fresh dict so the child sees the extra vars without mutating this process's os.environ.
     return {**os.environ, **env} if env else None
 
 
 def _encode_stdin(stdin_text: str | None) -> bytes | None:
-    # Not text=True: that wraps stdin in a TextIOWrapper with newline=None, which rewrites every
-    # \n to os.linesep on write. On Windows the child then reads \r\n, and anything parsing
-    # line-oriented input sees a trailing \r on every record -- `git update-index --index-info`
-    # rejects all of them as invalid paths, for instance. Writing bytes sends exactly what the
-    # caller composed, on every platform.
+    # Send the exact bytes, because text=True rewrites newlines to os.linesep and Windows children read \r\n
     return stdin_text.encode() if stdin_text is not None else None
 
 
