@@ -28,12 +28,19 @@ def _check_no_shell_operator(command: str) -> None:
 
 def _resolve_args(command: str) -> list[str]:
     args = shlex.split(command, posix=(os.name != "nt"))
-    if os.name == "nt" and args:
-        resolved = shutil.which(args[0])
-        if resolved is None:
-            msg = f"Executable not found on PATH: {args[0]!r}"
-            raise FileNotFoundError(msg)
-        args[0] = resolved
+    if os.name != "nt" or not args:
+        return args
+    command_token = args[0]
+    directory, _ = os.path.split(command_token)
+    resolved = shutil.which(command_token)
+
+    # Accept the exact file the caller spelled when which() misses and the token carries a
+    # directory, because which() with X_OK matches PATHEXT extensions only
+    if resolved is None and directory and Path(command_token).is_file():
+        resolved = command_token
+    if resolved is None:
+        raise FileNotFoundError(f"Executable not found: {command_token!r}")
+    args[0] = resolved
     return args
 
 
